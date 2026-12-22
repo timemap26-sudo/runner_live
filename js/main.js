@@ -78,7 +78,6 @@ function goHome() {
   useCam = false;
   document.body.classList.remove('with-cam');
   keepAwake(false);
-  sound.setCrowd(0);
   call('');
   newRace();
   world.mode = 'home'; world.cut();
@@ -217,8 +216,7 @@ addEventListener('keydown', (e) => {
 });
 document.addEventListener('gesturestart', (e) => e.preventDefault()); // Safari 的雙指縮放
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { sound.setCrowd(0); return; }
-  if (screen !== 'home') { keepAwake(true); if (useCam) $('video').play().catch(() => {}); }
+  if (!document.hidden && screen !== 'home') { keepAwake(true); if (useCam) $('video').play().catch(() => {}); }
 });
 
 // ---------- 鏡頭畫面 ----------
@@ -332,18 +330,16 @@ function frame(now) {
       if (next !== countStep) {
         countStep = next;
         call(COUNT[next][0]);
-        if (next < 2) { sound.beep(); if (next === 1) sound.setCrowd(0.25); } else {
-          sound.gun();
+        if (next < 2) { sound.beep(); } else {
+          sound.go();
           phase = 'running'; phaseTime = 0;
           tracker.resetSwings();
           world.mode = 'race';
-          world.playerModel.onStep = sound.step;
         }
       }
     } else {
       if (phase === 'running' && phaseTime > 0.8) call('');
       race.update(dt, phase === 'running' ? speedFromPower(tracker.power, settings.sense) : 0);
-      sound.setCrowd(0.35 + 0.65 * Math.max(0, race.player.pos / race.distance - 0.5) * 2);
       world.excite = 0.3 + 0.7 * (race.player.pos / race.distance);
       if (phase === 'running' && race.done) { finish(); call('到了！'); }
       if (phase === 'finished' && phaseTime > 1.8) { call(''); showResult(); }
@@ -353,7 +349,6 @@ function frame(now) {
 
   if (screen === 'result') {
     race.update(dt, 0);
-    sound.setCrowd(Math.max(0, 1 - phaseTime / 8));
     if (useCam && phaseTime > 3 && raiseHold(dt)) startCountdown();
     $('againFill').style.transform = `scaleX(${Math.min(1, hold / HOLD_SECONDS)})`;
   }

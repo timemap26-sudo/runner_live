@@ -285,8 +285,6 @@ export class World {
     });
   }
 
-  get playerModel() { return this.runners[PLAYER]; }
-
   resize() {
     const w = window.innerWidth; const h = window.innerHeight;
     // 畫面解析度上限壓在 1.5 倍,把效能留給骨架辨識
