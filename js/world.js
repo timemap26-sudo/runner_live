@@ -4,10 +4,12 @@ import { Runner } from './runner.js';
 import { LANES } from './race.js';
 
 export const LANE_W = 1.45;
-const MAX_DIST = 400;
 const BEFORE = 30; // 起跑線後方
-const AFTER = 90;  // 終點線後方
-const LEN = BEFORE + MAX_DIST + AFTER;
+// 地面、看台、樹、校舍每 240 公尺重複一次,只蓋兩段,跟著鏡頭整段往前搬,距離再長也不會變重。
+// 裡面所有間距都要能整除 PERIOD,搬動時才看不出接縫。
+const PERIOD = 240;
+const SPANS = 2;
+const LEN = BEFORE + PERIOD * SPANS; // 平面太長時深度精度不夠,跑道線會閃爍消失
 const HALF_TRACK = (LANES * LANE_W) / 2;
 const FLAGS = [0xe0322b, 0xffc72c, 0x2f6fde, 0xffffff, 0x1f9d6b];
 
@@ -71,6 +73,8 @@ export class World {
     fill.position.set(3, 4, -9);
     this.scene.add(fill);
 
+    this.loop = new T.Group();
+    this.scene.add(this.loop);
     this.#ground();
     this.#scenery();
     this.#crowd();
@@ -82,10 +86,10 @@ export class World {
   #ground() {
     const { scene } = this;
     const midZ = BEFORE - LEN / 2;
-    const flat = (w, l, mat, x, y, z) => {
+    const flat = (w, l, mat, x, y, z, parent = scene) => {
       const m = new T.Mesh(new T.PlaneGeometry(w, l), mat);
       m.rotation.x = -Math.PI / 2; m.position.set(x, y, z);
-      scene.add(m); return m;
+      parent.add(m); return m;
     };
     const grass = canvasTexture(64, 256, (g, w, h) => {
       g.fillStyle = '#6db455'; g.fillRect(0, 0, w, h);
@@ -93,27 +97,28 @@ export class World {
     });
     grass.wrapT = T.RepeatWrapping; grass.wrapS = T.RepeatWrapping;
     grass.repeat.set(1, (LEN + 300) / 12);
-    flat(400, LEN + 300, new T.MeshLambertMaterial({ map: grass }), 0, -0.02, midZ);
-    flat(HALF_TRACK * 2 + 1.6, LEN, lambert(0xc4502f), 0, 0, midZ);
+    flat(400, LEN + 300, new T.MeshLambertMaterial({ map: grass }), 0, -0.02, midZ, this.loop);
+    flat(HALF_TRACK * 2 + 1.6, LEN, lambert(0xc4502f), 0, 0, midZ, this.loop);
 
     const white = new T.MeshBasicMaterial({ color: 0xfff8ec });
-    for (let i = 0; i <= LANES; i++) flat(0.07, LEN, white, -HALF_TRACK + i * LANE_W, 0.012, midZ);
+    for (let i = 0; i <= LANES; i++) flat(0.07, LEN, white, -HALF_TRACK + i * LANE_W, 0.012, midZ, this.loop);
     // 每 10 公尺一條橫線和數字,跑起來才有速度感
-    for (let d = 10; d < MAX_DIST; d += 10) {
-      flat(HALF_TRACK * 2, 0.06, new T.MeshBasicMaterial({ color: 0xf0b59c }), 0, 0.01, -d);
-      for (const s of [-1, 1]) {
-        const label = new T.Mesh(new T.PlaneGeometry(1.5, 0.75), new T.MeshBasicMaterial({
-          transparent: true,
-          map: canvasTexture(128, 64, (g) => {
-            g.fillStyle = '#fff8ec'; g.font = 'italic 800 62px "Barlow Condensed", sans-serif';
-            g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(d), 62, 35);
-          }),
-        }));
+    const cross = new T.MeshBasicMaterial({ color: 0xf0b59c });
+    const plate = new T.PlaneGeometry(1.5, 0.75);
+    const blank = canvasTexture(4, 4, () => {});
+    this.labels = [];
+    for (let i = 0; i < (PERIOD * SPANS) / 10; i++) {
+      flat(HALF_TRACK * 2, 0.06, cross, 0, 0.01, -i * 10, this.loop);
+      for (const side of [-1, 1]) {
+        const label = new T.Mesh(plate, new T.MeshBasicMaterial({ transparent: true, map: blank }));
         label.rotation.x = -Math.PI / 2;
-        label.position.set(s * (HALF_TRACK + 1.75), 0.015, -d);
-        scene.add(label);
+        label.position.set(side * (HALF_TRACK + 1.75), 0.015, -i * 10);
+        label.visible = false;
+        this.loop.add(label);
+        this.labels.push({ label, at: i * 10 });
       }
     }
+    this.numbers = new Map(); // 距離數字的貼圖,用到才畫
     flat(HALF_TRACK * 2, 0.14, white, 0, 0.014, 0);
     for (let i = 0; i < LANES; i++) {
       const n = flat(0.8, 1.1, new T.MeshBasicMaterial({
@@ -132,7 +137,10 @@ export class World {
     let seed = 7;
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     const zFrom = BEFORE + 10;
-    const zTo = -(MAX_DIST + AFTER + 40);
+    const zTo = zFrom - PERIOD;
+    const spans = Array.from({ length: SPANS }, (_, n) => -n * PERIOD);
+    // 只排一段,再複製到後面幾段,確保每段一模一樣
+    const repeat = (geo, mat, list) => scatter(this.loop, geo, mat, spans.flatMap((dz) => list.map(([x, y, z, ...rest]) => [x, y, z + dz, ...rest])));
 
     // 三角旗串:每 12 公尺一根旗桿,旗子沿著跑道兩側垂掛
     const poles = []; const flags = [];
@@ -146,15 +154,15 @@ export class World {
         }
       }
     }
-    scatter(scene, new T.CylinderGeometry(0.045, 0.045, 3, 6), lambert(0xf7f3ea), poles);
+    repeat(new T.CylinderGeometry(0.045, 0.045, 3, 6), lambert(0xf7f3ea), poles);
     const tri = new T.Shape();
     tri.moveTo(-0.27, 0); tri.lineTo(0.27, 0); tri.lineTo(0, -0.52); tri.closePath();
-    scatter(scene, new T.ShapeGeometry(tri), new T.MeshBasicMaterial({ side: T.DoubleSide }), flags);
+    repeat(new T.ShapeGeometry(tri), new T.MeshBasicMaterial({ side: T.DoubleSide }), flags);
 
     // 榕樹
     const trunks = []; const leaves = [];
     for (const s of [-1, 1]) {
-      for (let z = zFrom; z > zTo; z -= 9) {
+      for (let z = zFrom; z > zTo; z -= 10) {
         const x = s * (19 + rnd() * 5); const k = 0.85 + rnd() * 0.5; const zz = z + rnd() * 4;
         trunks.push([x, 1.4 * k, zz, k, k, k]);
         for (let j = 0; j < 3; j++) {
@@ -162,8 +170,8 @@ export class World {
         }
       }
     }
-    scatter(scene, new T.CylinderGeometry(0.2, 0.32, 2.8, 7), lambert(0x7b5a42), trunks);
-    scatter(scene, new T.IcosahedronGeometry(1, 1), lambert(0xffffff, { flatShading: true }), leaves);
+    repeat(new T.CylinderGeometry(0.2, 0.32, 2.8, 7), lambert(0x7b5a42), trunks);
+    repeat(new T.IcosahedronGeometry(1, 1), lambert(0xffffff, { flatShading: true }), leaves);
 
     // 三層樓校舍:走廊、欄杆、門窗
     const facade = canvasTexture(512, 256, (g, w, h) => {
@@ -183,13 +191,13 @@ export class World {
     });
     facade.wrapS = T.RepeatWrapping; facade.repeat.set(3, 1);
     const wall = new T.MeshLambertMaterial({ map: facade });
-    for (let z = -20; z > zTo; z -= 130) {
+    for (let z = -20; z > -20 - PERIOD * SPANS; z -= PERIOD / 2) {
       const b = new T.Mesh(new T.PlaneGeometry(84, 14), wall);
-      b.rotation.y = Math.PI / 2; b.position.set(-38, 7, z - 30); scene.add(b);
+      b.rotation.y = Math.PI / 2; b.position.set(-38, 7, z - 30); this.loop.add(b);
       const roof = new T.Mesh(new T.BoxGeometry(9, 0.7, 86), lambert(0x4f8f86));
-      roof.position.set(-41, 14.2, z - 30); scene.add(roof);
+      roof.position.set(-41, 14.2, z - 30); this.loop.add(roof);
       const end = new T.Mesh(new T.BoxGeometry(8, 14, 84), lambert(0xeedcb8));
-      end.position.set(-42.1, 7, z - 30); scene.add(end);
+      end.position.set(-42.1, 7, z - 30); this.loop.add(end);
     }
     // 遠山跟著鏡頭走
     this.hills = new T.Group();
@@ -203,7 +211,7 @@ export class World {
     // 加油帳篷
     const tents = []; const legs = [];
     for (const s of [-1, 1]) {
-      for (let z = 4, i = 0; z > zTo + 40; z -= 16, i++) {
+      for (let z = 4, i = 0; z > 4 - PERIOD; z -= 16, i++) {
         const x = s * (HALF_TRACK + 7.4);
         tents.push([x, 3.35, z, 1, 1, 1, Math.PI / 4, FLAGS[(i + (s > 0 ? 1 : 3)) % FLAGS.length]]);
         for (const dx of [-2, 2]) for (const dz of [-2, 2]) legs.push([x + dx, 1.4, z + dz]);
@@ -212,8 +220,8 @@ export class World {
         }
       }
     }
-    scatter(scene, new T.ConeGeometry(3.3, 1.2, 4), lambert(0xffffff, { flatShading: true }), tents);
-    scatter(scene, new T.CylinderGeometry(0.05, 0.05, 2.8, 5), lambert(0xe8e8e8), legs);
+    repeat(new T.ConeGeometry(3.3, 1.2, 4), lambert(0xffffff, { flatShading: true }), tents);
+    repeat(new T.CylinderGeometry(0.05, 0.05, 2.8, 5), lambert(0xe8e8e8), legs);    this.crowdList = spans.flatMap((dz) => this.crowdList.map((p) => ({ ...p, z: p.z + dz })));
   }
 
   #crowd() {
@@ -226,7 +234,7 @@ export class World {
       this.crowdBody.setColorAt(i, c.set(p.color));
       this.crowdHead.setColorAt(i, c.set(p.skin));
     });
-    for (const m of [this.crowdBody, this.crowdHead, this.crowdHair]) { m.frustumCulled = false; this.scene.add(m); }
+    for (const m of [this.crowdBody, this.crowdHead, this.crowdHair]) { m.frustumCulled = false; this.loop.add(m); }
     this.dummy = new T.Object3D();
     this.excite = 0.3;
     this.#moveCrowd(true);
@@ -234,11 +242,11 @@ export class World {
 
   #moveCrowd(all) {
     const o = this.dummy;
-    const zs = this.rigs.map((g) => g.camera.position.z);
-    const near = Math.max(...zs) + 14;
-    const far = Math.min(...zs) - 70;
+    // 只更新鏡頭看得到的觀眾;頒獎畫面是往回看的
+    const [ahead, behind] = this.mode === 'finish' ? [10, 60] : [70, 14];
+    const at = this.rigs.map((g) => g.camera.position.z + this.#shift(g.camera.position.z));
     this.crowdList.forEach((p, i) => {
-      if (!all && (p.z > near || p.z < far)) return;
+      if (!all && !at.some((z) => p.z < z + behind && p.z > z - ahead)) return;
       const hop = Math.max(0, Math.sin(this.time * 7 + p.ph)) * 0.3 * this.excite;
       o.scale.setScalar(p.k);
       o.position.set(p.x, 0.55 * p.k + hop, p.z); o.updateMatrix(); this.crowdBody.setMatrixAt(i, o.matrix);
@@ -248,6 +256,35 @@ export class World {
     this.crowdBody.instanceMatrix.needsUpdate = true;
     this.crowdHead.instanceMatrix.needsUpdate = true;
     this.crowdHair.instanceMatrix.needsUpdate = true;
+  }
+
+  /** 鏡頭在 z 時,循環場景要往前搬多少公尺(PERIOD 的倍數) */
+  #shift(z) {
+    if (this.mode === 'home') return 0;
+    const lookingBack = this.mode === 'finish' ? 200 : 0; // 往回看時,後方要留足夠的景
+    return Math.max(0, Math.floor((-z - lookingBack) / PERIOD)) * PERIOD;
+  }
+
+  #placeLoop(z) {
+    const shift = this.#shift(z);
+    if (shift === this.shifted && this.labelled === this.distance) return;
+    this.shifted = shift; this.labelled = this.distance;
+    this.loop.position.z = -shift;
+    for (const { label, at } of this.labels) {
+      const d = at + shift;
+      label.visible = d > 0 && d < this.distance;
+      if (label.visible) label.material.map = this.#number(d);
+    }
+  }
+
+  #number(d) {
+    if (!this.numbers.has(d)) {
+      this.numbers.set(d, canvasTexture(128, 64, (g) => {
+        g.fillStyle = '#fff8ec'; g.font = 'italic 800 62px "Barlow Condensed", sans-serif';
+        g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(d), 62, 35);
+      }));
+    }
+    return this.numbers.get(d);
   }
 
   #gate() {
@@ -327,6 +364,7 @@ export class World {
       const { camera } = this.rigs[i];
       this.renderer.setViewport(i * w, 0, w, this.height);
       this.renderer.setScissor(i * w, 0, w, this.height);
+      this.#placeLoop(camera.position.z);
       this.hills.position.set(camera.position.x, 0, camera.position.z);
       this.renderer.render(this.scene, camera);
     });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SwingTracker, TapTracker, assignPoses, speedFromPower, MAX_SPEED } from '../js/swing.js';
-import { Race, formatTime } from '../js/race.js';
+import { Race, formatTime, formatClock } from '../js/race.js';
 
 let seed = 1;
 const noise = (a) => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647 - 0.5) * 2 * a; };
@@ -157,4 +157,18 @@ test('模型偶爾把左右認反時,站著不動仍然不會跑', () => {
     peak = Math.max(peak, tr.power);
   }
   assert.equal(speedFromPower(peak), 0, `power ${peak}`);
+});
+
+test('長距離:對手會放慢,但名次仍可分出;時鐘顯示分秒', () => {
+  const pace = (distance) => new Race({ distance, level: 'normal', rand: () => 0.5 }).runners.filter((r) => !r.isPlayer).map((r) => r.pace);
+  assert.deepEqual(pace(100), pace(400));
+  assert.ok(Math.max(...pace(800)) < Math.max(...pace(400)));
+  assert.ok(Math.max(...pace(1500)) < Math.max(...pace(800)));
+  const race = new Race({ distance: 1500, level: 'easy', rand: () => 0.5 });
+  while (!race.done) race.update(1 / 30, [5]);
+  assert.ok(Math.abs(race.players[0].finish - 300) < 2);
+  assert.equal(race.rankOf(race.players[0]), 1);
+  assert.equal(formatClock(59.97), '59.9');
+  assert.equal(formatClock(60), '1:00');
+  assert.equal(formatClock(305.4), '5:05');
 });
