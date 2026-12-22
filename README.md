@@ -13,6 +13,8 @@
 
 **雙人對決**:人數選「雙人對決」,兩個人左右並排、退後三步。畫面左邊是 1P、右邊是 2P,螢幕會左右分割,各看各的跑道。兩個人一起舉手就開始。
 
+**戶外馬拉松**:可以選 5K、10K、半馬或全馬,沿路經過市區、河濱、稻田和海邊。路程縮成十分之一,全馬大約要擺臂 15 分鐘。
+
 覺得太難或太容易跑快,可以在開始畫面調整「擺臂靈敏度」。沒有鏡頭時可以改成左右輪流點螢幕(或按 ← →;雙人時 1P 用 A/D、2P 用 ← →)。
 
 鏡頭畫面只在裝置上辨識,不會錄影或上傳;網頁的 CSP 也擋掉了所有對外連線。
@@ -34,7 +36,9 @@ node --test
 | `js/swing.js` | 骨架點 → 擺臂力道 → 跑速。手感要調整改這裡的 `speedFromPower` |
 | `js/race.js` | 對手配速、名次、計時 |
 | `js/pose.js`、`js/pose-worker.js` | 鏡頭與 MediaPipe 骨架辨識 |
-| `js/world.js`、`js/runner.js` | three.js 操場與跑者 |
+| `js/world.js`、`js/runner.js` | three.js 場景、鏡頭與跑者 |
+| `js/road.js` | 馬拉松的四段戶外風景 |
+| `js/scene-kit.js` | 兩種場景共用的尺寸與工具 |
 | `js/main.js` | 流程與介面 |
 
 第三方檔案都放在 `vendor/`,不依賴 CDN:MediaPipe Tasks Vision 0.10.21 與 pose_landmarker_lite(Apache-2.0)、three.js 0.188(MIT)。MediaPipe 刻意停在 0.10.21,因為 1.x 會把使用統計傳給 Google。字型是思源黑體與 Barlow Condensed(SIL OFL)。

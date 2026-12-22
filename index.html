@@ -34,6 +34,16 @@
       <label><input type="radio" name="players" value="1"><span>一個人</span></label>
       <label><input type="radio" name="players" value="2"><span>雙人對決</span></label>
     </fieldset>
+    <fieldset data-opt="venue"><legend>比賽</legend>
+      <label><input type="radio" name="venue" value="track"><span>操場賽跑</span></label>
+      <label><input type="radio" name="venue" value="marathon"><span>戶外馬拉松</span></label>
+    </fieldset>
+    <fieldset data-opt="km"><legend>路程</legend>
+      <label><input type="radio" name="km" value="5"><span><b>5K</b></span></label>
+      <label><input type="radio" name="km" value="10"><span><b>10K</b></span></label>
+      <label><input type="radio" name="km" value="21"><span>半馬</span></label>
+      <label><input type="radio" name="km" value="42"><span>全馬</span></label>
+    </fieldset>
     <fieldset data-opt="distance"><legend>幾公尺</legend>
       <label><input type="radio" name="distance" value="100"><span><b>100</b></span></label>
       <label><input type="radio" name="distance" value="200"><span><b>200</b></span></label>
@@ -52,6 +62,7 @@
       <label><input type="radio" name="sense" value="1.35"><span>高</span></label>
     </fieldset>
   </div>
+  <p class="fine road-note">馬拉松路程縮成十分之一：5K 約 2 分鐘，全馬約 15 分鐘</p>
   <button class="go" id="btnCamera">開啟鏡頭，上跑道</button>
   <button class="link" id="btnTap">不用鏡頭，點螢幕試玩</button>
   <p class="fine">鏡頭畫面只在這台裝置上辨識，不會錄影，也不會上傳。</p>

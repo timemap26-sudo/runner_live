@@ -1,47 +1,23 @@
 // 3D 場景:運動會當天早上的操場直線跑道。跑者往 -z 方向跑。
 import * as T from '../vendor/three.js';
 import { Runner } from './runner.js';
-import { LANES } from './race.js';
+import { LANES, METERS_PER_KM } from './race.js';
+import { buildRoad, THEMES } from './road.js';
+import { canvasTexture, FLAGS, HALF_TRACK, LANE_W, lambert, PERIOD, scatter } from './scene-kit.js';
 
-export const LANE_W = 1.45;
 const BEFORE = 30; // 起跑線後方
-// 地面、看台、樹、校舍每 240 公尺重複一次,只蓋兩段,跟著鏡頭整段往前搬,距離再長也不會變重。
-// 裡面所有間距都要能整除 PERIOD,搬動時才看不出接縫。
-const PERIOD = 240;
-const SPANS = 2;
+const SPANS = 2; // 操場蓋兩段
 const LEN = BEFORE + PERIOD * SPANS; // 平面太長時深度精度不夠,跑道線會閃爍消失
-const HALF_TRACK = (LANES * LANE_W) / 2;
-const FLAGS = [0xe0322b, 0xffc72c, 0x2f6fde, 0xffffff, 0x1f9d6b];
 
 export const laneX = (i) => (i - (LANES - 1) / 2) * LANE_W;
 
-function canvasTexture(w, h, draw) {
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
-  const t = new T.CanvasTexture(c);
-  t.colorSpace = T.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-
-const lambert = (color, extra) => new T.MeshLambertMaterial({ color, ...extra });
-
-/** 一次放很多個相同的物件。list: [x, y, z, sx, sy, sz, ry, color] */
-function scatter(scene, geo, mat, list) {
-  const mesh = new T.InstancedMesh(geo, mat, list.length);
-  const o = new T.Object3D();
-  const c = new T.Color();
-  list.forEach(([x, y, z, sx = 1, sy = sx, sz = sx, ry = 0, color = null], i) => {
-    o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.rotation.set(0, ry, 0);
-    o.updateMatrix();
-    mesh.setMatrixAt(i, o.matrix);
-    if (color !== null) mesh.setColorAt(i, c.set(color));
-  });
-  mesh.frustumCulled = false;
-  scene.add(mesh);
-  return mesh;
-}
+const CROWD = {
+  body: new T.CapsuleGeometry(0.24, 0.62, 3, 8),
+  head: new T.SphereGeometry(0.2, 10, 8),
+  hair: new T.SphereGeometry(0.215, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5),
+  white: lambert(0xffffff),
+  dark: lambert(0x2a1d16),
+};
 
 export class World {
   constructor(canvas) {
@@ -55,9 +31,13 @@ export class World {
     }));
     this.snap = true;
     this.time = 0;
+    this.excite = 0.3;
+    this.dummy = new T.Object3D();
     this.mode = 'home';
     this.runners = [];
     this.crowdList = [];
+    this.crowds = [];
+    this.venue = 'track';
 
     this.scene.background = canvasTexture(8, 256, (g, w, h) => {
       const s = g.createLinearGradient(0, 0, 0, h);
@@ -74,10 +54,12 @@ export class World {
     this.scene.add(fill);
 
     this.loop = new T.Group();
-    this.scene.add(this.loop);
+    this.trackOnly = new T.Group();
+    this.scene.add(this.loop, this.trackOnly);
     this.#ground();
     this.#scenery();
-    this.#crowd();
+    this.trackCrowd = this.#addCrowd(this.loop, this.crowdList, (z) => z + this.#shift(z));
+    this.crowds = [this.trackCrowd];
     this.#gate();
     this.setDistance(100);
     this.resize();
@@ -127,7 +109,7 @@ export class World {
           g.fillStyle = '#fff8ec'; g.font = 'italic 800 130px "Barlow Condensed", sans-serif';
           g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i + 1), 46, 70);
         }),
-      }), laneX(i), 0.013, 1.5);
+      }), laneX(i), 0.013, 1.5, this.trackOnly);
       n.renderOrder = 1;
     }
   }
@@ -224,38 +206,86 @@ export class World {
     repeat(new T.CylinderGeometry(0.05, 0.05, 2.8, 5), lambert(0xe8e8e8), legs);    this.crowdList = spans.flatMap((dz) => this.crowdList.map((p) => ({ ...p, z: p.z + dz })));
   }
 
-  #crowd() {
-    const n = this.crowdList.length;
-    this.crowdBody = new T.InstancedMesh(new T.CapsuleGeometry(0.24, 0.62, 3, 8), lambert(0xffffff), n);
-    this.crowdHead = new T.InstancedMesh(new T.SphereGeometry(0.2, 10, 8), lambert(0xffffff), n);
-    this.crowdHair = new T.InstancedMesh(new T.SphereGeometry(0.215, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), lambert(0x2a1d16), n);
+  /** localZ:鏡頭的世界座標 → 這群觀眾所在群組的座標;看不到時回傳 null */
+  #addCrowd(group, list, localZ) {
+    const n = list.length;
+    const body = new T.InstancedMesh(CROWD.body, CROWD.white, n);
+    const head = new T.InstancedMesh(CROWD.head, CROWD.white, n);
+    const hair = new T.InstancedMesh(CROWD.hair, CROWD.dark, n);
     const c = new T.Color();
-    this.crowdList.forEach((p, i) => {
-      this.crowdBody.setColorAt(i, c.set(p.color));
-      this.crowdHead.setColorAt(i, c.set(p.skin));
-    });
-    for (const m of [this.crowdBody, this.crowdHead, this.crowdHair]) { m.frustumCulled = false; this.loop.add(m); }
-    this.dummy = new T.Object3D();
-    this.excite = 0.3;
-    this.#moveCrowd(true);
+    list.forEach((p, i) => { body.setColorAt(i, c.set(p.color)); head.setColorAt(i, c.set(p.skin)); });
+    for (const m of [body, head, hair]) { m.frustumCulled = false; group.add(m); }
+    const crowd = { list, body, head, hair, localZ };
+    this.#moveCrowd(crowd, null);
+    return crowd;
   }
 
-  #moveCrowd(all) {
+  #cheerCrowds() {
+    // 只更新鏡頭看得到的觀眾;選單和頒獎畫面是往回看的
+    const [ahead, behind] = this.mode === 'finish' || this.mode === 'home' ? [10, 60] : [70, 14];
+    for (const crowd of this.crowds) {
+      const at = this.rigs.map((g) => crowd.localZ(g.camera.position.z)).filter((z) => z !== null);
+      if (at.length) this.#moveCrowd(crowd, (p) => at.some((z) => p.z < z + behind && p.z > z - ahead));
+    }
+  }
+
+  #moveCrowd({ list, body, head, hair }, inView) {
     const o = this.dummy;
-    // 只更新鏡頭看得到的觀眾;頒獎畫面是往回看的
-    const [ahead, behind] = this.mode === 'finish' ? [10, 60] : [70, 14];
-    const at = this.rigs.map((g) => g.camera.position.z + this.#shift(g.camera.position.z));
-    this.crowdList.forEach((p, i) => {
-      if (!all && !at.some((z) => p.z < z + behind && p.z > z - ahead)) return;
+    let touched = false;
+    list.forEach((p, i) => {
+      if (inView && !inView(p)) return;
+      touched = true;
       const hop = Math.max(0, Math.sin(this.time * 7 + p.ph)) * 0.3 * this.excite;
       o.scale.setScalar(p.k);
-      o.position.set(p.x, 0.55 * p.k + hop, p.z); o.updateMatrix(); this.crowdBody.setMatrixAt(i, o.matrix);
-      o.position.y = 1.3 * p.k + hop; o.updateMatrix(); this.crowdHead.setMatrixAt(i, o.matrix);
-      o.position.y += 0.03; o.updateMatrix(); this.crowdHair.setMatrixAt(i, o.matrix);
+      o.position.set(p.x, 0.55 * p.k + hop, p.z); o.updateMatrix(); body.setMatrixAt(i, o.matrix);
+      o.position.y = 1.3 * p.k + hop; o.updateMatrix(); head.setMatrixAt(i, o.matrix);
+      o.position.y += 0.03; o.updateMatrix(); hair.setMatrixAt(i, o.matrix);
     });
-    this.crowdBody.instanceMatrix.needsUpdate = true;
-    this.crowdHead.instanceMatrix.needsUpdate = true;
-    this.crowdHair.instanceMatrix.needsUpdate = true;
+    if (touched) for (const m of [body, head, hair]) m.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---------- 馬拉松路線 ----------
+  /** 'track' 或 'marathon';戶外場景第一次用到才蓋 */
+  setVenue(venue) {
+    this.venue = venue;
+    const outdoor = venue === 'marathon';
+    if (outdoor && !this.road) {
+      this.road = buildRoad();
+      this.roadCrowds = this.road.sections.map(({ group, crowd }, k) => {
+        this.scene.add(group);
+        return this.#addCrowd(group, crowd, (z) => { const n = this.#section(k, z); return n === null ? null : z + n * PERIOD; });
+      });
+      for (const s of this.road.signs) this.scene.add(s.group);
+    }
+    this.loop.visible = this.trackOnly.visible = !outdoor;
+    this.road?.sections.forEach((s) => { s.group.visible = outdoor; });
+    this.road?.signs.forEach((s) => { s.group.visible = outdoor; });
+    this.crowds = outdoor ? this.roadCrowds : [this.trackCrowd];
+  }
+
+  /** 第 k 種風景現在該擺在第幾段;鏡頭看不到就回傳 null。風景依序輪流,所以每種只需要一份 */
+  #section(k, z) {
+    const here = Math.floor(-z / PERIOD);
+    const other = this.mode === 'home' || this.mode === 'finish' ? here - 1 : here + 1;
+    const kind = (n) => ((n % THEMES) + THEMES) % THEMES;
+    return kind(here) === k ? here : kind(other) === k ? other : null;
+  }
+
+  #placeRoad(z) {
+    this.road.sections.forEach(({ group }, k) => {
+      const n = this.#section(k, z);
+      group.visible = n !== null;
+      if (n !== null) group.position.z = -n * PERIOD;
+    });
+    const back = this.mode === 'home' || this.mode === 'finish';
+    const first = back ? Math.floor(-z / METERS_PER_KM) - 1 : Math.max(1, Math.ceil((-z - 5) / METERS_PER_KM));
+    this.road.signs.forEach((s, i) => {
+      const km = first + i;
+      s.group.visible = km > 0 && km * METERS_PER_KM < this.distance;
+      if (!s.group.visible) return;
+      s.group.position.z = -km * METERS_PER_KM;
+      s.board.material.map = this.#number(`${km}K`);
+    });
   }
 
   /** 鏡頭在 z 時,循環場景要往前搬多少公尺(PERIOD 的倍數) */
@@ -279,7 +309,8 @@ export class World {
 
   #number(d) {
     if (!this.numbers.has(d)) {
-      this.numbers.set(d, canvasTexture(128, 64, (g) => {
+      this.numbers.set(d, canvasTexture(128, 64, (g, w, h) => {
+        if (typeof d === 'string') { g.fillStyle = '#1f7a55'; g.fillRect(0, 0, w, h); } // 路旁的里程牌
         g.fillStyle = '#fff8ec'; g.font = 'italic 800 62px "Barlow Condensed", sans-serif';
         g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(d), 62, 35);
       }));
@@ -357,14 +388,14 @@ export class World {
     focus.forEach((p, i) => this.#aim(this.rigs[i], p, dt, w / this.height));
     if (focus.length === 1) this.rigs[1].camera.position.copy(this.rigs[0].camera.position);
     this.snap = false;
-    this.#moveCrowd(false);
+    this.#cheerCrowds();
 
     this.renderer.setScissorTest(focus.length > 1);
     focus.forEach((_, i) => {
       const { camera } = this.rigs[i];
       this.renderer.setViewport(i * w, 0, w, this.height);
       this.renderer.setScissor(i * w, 0, w, this.height);
-      this.#placeLoop(camera.position.z);
+      if (this.venue === 'marathon') this.#placeRoad(camera.position.z); else this.#placeLoop(camera.position.z);
       this.hills.position.set(camera.position.x, 0, camera.position.z);
       this.renderer.render(this.scene, camera);
     });
@@ -380,7 +411,7 @@ export class World {
     if (this.mode === 'home') {
       const sway = Math.sin(this.time * 0.25) * 0.5;
       // 橫式時把跑者擺在右半邊,左邊留給選單
-      if (portrait) { wantEye.set(1.4 + sway, 1.9, -10); wantLook.set(0.1, -0.7, 0); fov = 56; } else { wantEye.set(4.4 + sway, 1.7, -7); wantLook.set(2.5, 1.0, 0); }
+      if (portrait) { wantEye.set(1.4 + sway, 1.9, -10); wantLook.set(0.1, -1.7, 0); fov = 56; } else { wantEye.set(4.4 + sway, 1.7, -7); wantLook.set(2.5, 1.0, 0); }
     } else if (this.mode === 'finish') {
       wantEye.set(x + (portrait ? 0.6 : 2.2) + Math.sin(this.time * 0.3) * 0.7, 1.9, z - 5.4);
       wantLook.set(x + (portrait ? 0 : 1.7), portrait ? 0.2 : 1.1, z);

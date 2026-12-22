@@ -3,7 +3,7 @@
 # 用法:tools/subset-font.sh NotoSansTC_900Black.ttf   (需要 pip install fonttools brotli)
 set -e
 cd "$(dirname "$0")/.."
-cat index.html js/main.js js/world.js js/race.js > /tmp/game-chars.txt
+cat index.html js/main.js js/world.js js/road.js js/race.js > /tmp/game-chars.txt
 pyftsubset "$1" --text-file=/tmp/game-chars.txt --flavor=woff2 --layout-features='kern' --output-file=assets/fonts/noto-tc-game.woff2
 rm /tmp/game-chars.txt
 ls -l assets/fonts/noto-tc-game.woff2

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SwingTracker, TapTracker, assignPoses, speedFromPower, MAX_SPEED } from '../js/swing.js';
-import { Race, formatTime, formatClock } from '../js/race.js';
+import { Race, course, formatTime, formatClock } from '../js/race.js';
 
 let seed = 1;
 const noise = (a) => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647 - 0.5) * 2 * a; };
@@ -171,4 +171,14 @@ test('長距離:對手會放慢,但名次仍可分出;時鐘顯示分秒', () =>
   assert.equal(formatClock(59.97), '59.9');
   assert.equal(formatClock(60), '1:00');
   assert.equal(formatClock(305.4), '5:05');
+});
+
+test('馬拉松路程縮成十分之一,紀錄和操場分開', () => {
+  assert.equal(course('track', 400, 5).distance, 400);
+  assert.equal(course('marathon', 400, 5).distance, 500);
+  const full = course('marathon', 100, 42);
+  assert.equal(full.distance, 4219.5);
+  assert.equal(full.left(4219.5), '還有 42.2 公里');
+  assert.equal(full.left(40), '還有 400 公尺');
+  assert.notEqual(course('marathon', 100, 10).key, course('track', 100, 10).key);
 });
