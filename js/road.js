@@ -75,9 +75,7 @@ export function buildRoad() {
     const cups = [];
     for (let i = 0; i < 26; i++) cups.push([x + ((i % 2) - 0.5) * 0.45, 0.95, z - 3.2 + i * 0.25, 0.13, 0.2, 0.13]);
     scatter(sec.group, G.cube, M.white, cups);
-    const sign = new T.Mesh(new T.PlaneGeometry(3, 1.1), new T.MeshBasicMaterial({ map: label('補給站', '#2f6fde', 384, 140), side: T.DoubleSide }));
-    sign.position.set(x + 1.2, 3, z + 3.6);
-    sec.group.add(sign);
+    scatter(sec.group, new T.PlaneGeometry(3, 1.1), new T.MeshBasicMaterial({ map: label('補給站', '#2f6fde', 384, 140) }), [[x + 1.2, 3, z + 3.62], [x + 1.2, 3, z + 3.48, 1, 1, 1, Math.PI]]);
     for (const dx of [-1.3, 1.3]) box(sec.group, 0.1, 3.5, 0.1, M.pole, x + 1.2 + dx, 1.75, z + 3.55);
     for (let k = 0; k < 6; k++) sec.crowd.push({ x: x + 1.1, z: z - 2.8 + k * 1.1, k: between(0.95, 1.1), ph: rnd() * 6.28, color: 0xffc72c, skin: pick(SKIN) });
   };
@@ -110,7 +108,7 @@ export function buildRoad() {
     const board = new T.PlaneGeometry(1.5, 3);
     const spots = shops.map(() => []);
     along(10, 9.6, (z, s, i) => spots[(i * 2 + (s > 0 ? 1 : 0)) % shops.length].push([s * (EDGE + 4.1), between(4.6, 6), z]));
-    shops.forEach(([text, bg], i) => scatter(group, board, new T.MeshBasicMaterial({ side: T.DoubleSide, map: label(text, bg, 128, 256, true) }), spots[i]));
+    shops.forEach(([text, bg], i) => scatter(group, board, new T.MeshBasicMaterial({ map: label(text, bg, 128, 256, true) }), spots[i].flatMap(([x, y, z]) => [[x, y, z], [x, y, z, 1, 1, 1, Math.PI]]))); // 正反兩面都要讀得懂
     const spotsTree = [];
     along(20, 14, (z, s) => { spotsTree.push([s * (EDGE + 3.6), z, 0.8]); });
     trees(group, spotsTree, [0x4c9a4c, 0x3f8a45]);

@@ -46,4 +46,5 @@ node --test
 獲勝的歡呼鼓掌剪自 KentVideoProduction 的 [Applause](https://freesound.org/people/KentVideoProduction/sounds/199277/)(CC0)。
 
 - 改了介面文字:重跑 `tools/subset-font.sh`,否則新字會用系統字型顯示。
+- 更新分享預覽圖:用 1200×630 的視窗開啟 `tools/share-image.html`,截圖存成 `assets/share.jpg`。
 - 需要 three.js 的其他功能:在 `tools/three-entry.js` 加上名稱,再執行 `npx esbuild tools/three-entry.js --bundle --minify --format=esm --outfile=vendor/three.js`(需先安裝 `three`)。

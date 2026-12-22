@@ -334,8 +334,10 @@ export class World {
         c.fillStyle = (x + y) % 2 ? '#fff' : '#16243d'; c.fillRect(o + x * 25, y * 40, 25, 40);
       }
     });
-    const board = new T.Mesh(new T.PlaneGeometry(w + 0.5, 1.45), new T.MeshBasicMaterial({ map: sign, side: T.DoubleSide }));
+    const board = new T.Mesh(new T.PlaneGeometry(w + 0.5, 1.45), new T.MeshBasicMaterial({ map: sign }));
     board.position.set(0, 4.7, 0.28); g.add(board);
+    const back = board.clone(); // 頒獎畫面會看到背面,字不能左右相反
+    back.rotation.y = Math.PI; back.position.z = -0.28; g.add(back);
     const checker = canvasTexture(512, 64, (c, W, H) => {
       for (let x = 0; x < 32; x++) for (let y = 0; y < 4; y++) { c.fillStyle = (x + y) % 2 ? '#fff' : '#16243d'; c.fillRect(x * 16, y * 16, 16, 16); }
     });
