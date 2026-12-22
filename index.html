@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>擺臂衝刺|用手臂跑的運動會</title>
+<meta name="description" content="把 iPad 立好，站在鏡頭前擺動手臂，擺得越快跑得越快。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:; worker-src 'self'">
+<meta name="theme-color" content="#16243d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="擺臂衝刺">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon-180.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="preload" href="assets/fonts/noto-tc-game.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-screen="home">
+<canvas id="world" aria-hidden="true"></canvas>
+<video id="video" playsinline muted></video>
+
+<div class="cam" id="camBox"><canvas id="cam" width="640" height="480"></canvas><p class="cam-note" id="camNote"></p></div>
+
+<section class="screen home" aria-label="開始畫面">
+  <div class="bib title">
+    <i></i><i></i><i></i><i></i>
+    <h1>擺臂衝刺</h1>
+    <p>手臂擺越快，就跑越快</p>
+  </div>
+  <div class="options">
+    <fieldset data-opt="distance"><legend>距離</legend>
+      <label><input type="radio" name="distance" value="100"><span><b>100</b> 公尺</span></label>
+      <label><input type="radio" name="distance" value="200"><span><b>200</b> 公尺</span></label>
+      <label><input type="radio" name="distance" value="400"><span><b>400</b> 公尺</span></label>
+    </fieldset>
+    <fieldset data-opt="level"><legend>對手</legend>
+      <label><input type="radio" name="level" value="easy"><span>輕鬆</span></label>
+      <label><input type="radio" name="level" value="normal"><span>普通</span></label>
+      <label><input type="radio" name="level" value="hard"><span>飛快</span></label>
+    </fieldset>
+    <fieldset data-opt="sense"><legend>擺臂靈敏度</legend>
+      <label><input type="radio" name="sense" value="0.75"><span>低</span></label>
+      <label><input type="radio" name="sense" value="1"><span>中</span></label>
+      <label><input type="radio" name="sense" value="1.35"><span>高</span></label>
+    </fieldset>
+  </div>
+  <button class="go" id="btnCamera">開啟鏡頭，上跑道</button>
+  <button class="link" id="btnTap">不用鏡頭，點螢幕試玩</button>
+  <p class="fine">鏡頭畫面只在這台裝置上辨識，不會錄影，也不會上傳。</p>
+</section>
+
+<section class="screen setup" aria-label="鏡頭準備">
+  <div class="prompt" id="prompt"><div class="fill" id="holdFill"></div><p id="promptText" role="status"></p></div>
+  <ul class="checks" id="checks"><li>肩膀</li><li>左手</li><li>右手</li></ul>
+  <button class="link on-dark" id="btnBack">回到開始畫面</button>
+</section>
+
+<section class="screen race" aria-label="比賽中">
+  <div class="bib rank"><i></i><i></i><i></i><i></i><small>第</small><b id="rank">1</b><small>名</small></div>
+  <div class="strip" aria-hidden="true"><div class="rail" id="rail"></div><span id="remain"></span></div>
+  <div class="clock" id="clock">0.00</div>
+  <div class="gauge">
+    <p id="coach" role="status"></p>
+    <div class="speed"><b id="speed">0</b><span>公里/時</span></div>
+    <div class="bar" id="bar"></div>
+  </div>
+  <div class="taps" id="taps"><button id="tapL">左手</button><button id="tapR">右手</button></div>
+</section>
+
+<div class="call" id="call" role="status"></div>
+
+<section class="screen result" aria-label="成績">
+  <div class="card">
+    <div class="head"><div class="bib place"><i></i><i></i><i></i><i></i><small>第</small><b id="resRank">1</b><small>名</small></div>
+      <div><p id="resLine"></p><div class="time" id="resTime">0.00</div><p class="pb" id="resPb"></p></div></div>
+    <ol class="board" id="board"></ol>
+    <dl class="stats"><div><dt>最高時速</dt><dd id="resTop"></dd></div><div><dt>擺臂</dt><dd id="resSwings"></dd></div></dl>
+    <div class="again"><div class="fill" id="againFill"></div><button class="go" id="btnAgain">再跑一次</button></div>
+    <p class="fine" id="againHint">舉起雙手停 1 秒，也可以再跑一次</p>
+    <button class="link" id="btnHome">換距離或對手</button>
+  </div>
+</section>
+
+<div class="corner">
+  <button id="btnMute" aria-pressed="false">聲音：開</button>
+  <button id="btnQuit">離開比賽</button>
+</div>
+
+<dialog id="oops"><h2 id="oopsTitle"></h2><p id="oopsText"></p><div><button class="go" id="oopsRetry">再試一次</button><button class="link" id="oopsTap">改用點螢幕</button></div></dialog>
+<noscript>這個遊戲需要開啟 JavaScript。</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
