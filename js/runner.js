@@ -100,7 +100,6 @@ export class Runner {
     this.phase = Math.random() * 6.28;
     this.amp = 0;
     this.cheer = 0;
-    this.onStep = null;
   }
 
   /**
@@ -113,9 +112,7 @@ export class Runner {
     const warm = mood === 'warmup';
     this.amp += ((moving ? clamp(0.3 + speed / 9, 0, 1.12) : warm ? 0.32 : 0) - this.amp) * smooth(dt, 0.15);
     const stepsPerSec = moving ? speed / (0.62 + 0.13 * speed) : warm ? 2.2 : 0;
-    const before = Math.floor(this.phase / Math.PI);
     this.phase += stepsPerSec * Math.PI * dt;
-    if (moving && Math.floor(this.phase / Math.PI) !== before) this.onStep?.(speed);
 
     const A = this.amp;
     this.legs.forEach((leg, i) => {

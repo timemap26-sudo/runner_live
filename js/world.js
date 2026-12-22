@@ -1,7 +1,7 @@
 // 3D 場景:運動會當天早上的操場直線跑道。跑者往 -z 方向跑。
 import * as T from '../vendor/three.js';
 import { Runner } from './runner.js';
-import { LANES, PLAYER } from './race.js';
+import { LANES } from './race.js';
 
 export const LANE_W = 1.45;
 const MAX_DIST = 400;
@@ -46,9 +46,12 @@ export class World {
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.scene = new T.Scene();
     this.scene.fog = new T.Fog(0xfbe9cf, 45, 190);
-    this.camera = new T.PerspectiveCamera(50, 1, 0.1, 420);
-    this.look = new T.Vector3(0, 1.1, 0);
-    this.eye = new T.Vector3(2.6, 1.7, -6.4);
+    // 雙人比賽時左右分割,每位玩家一台攝影機;其他時候只用第一台
+    this.rigs = [0, 1].map(() => ({
+      camera: new T.PerspectiveCamera(50, 1, 0.1, 420),
+      eye: new T.Vector3(), look: new T.Vector3(), wantEye: new T.Vector3(), wantLook: new T.Vector3(),
+    }));
+    this.snap = true;
     this.time = 0;
     this.mode = 'home';
     this.runners = [];
@@ -231,9 +234,11 @@ export class World {
 
   #moveCrowd(all) {
     const o = this.dummy;
-    const cz = this.camera.position.z;
+    const zs = this.rigs.map((g) => g.camera.position.z);
+    const near = Math.max(...zs) + 14;
+    const far = Math.min(...zs) - 70;
     this.crowdList.forEach((p, i) => {
-      if (!all && (p.z > cz + 14 || p.z < cz - 70)) return;
+      if (!all && (p.z > near || p.z < far)) return;
       const hop = Math.max(0, Math.sin(this.time * 7 + p.ph)) * 0.3 * this.excite;
       o.scale.setScalar(p.k);
       o.position.set(p.x, 0.55 * p.k + hop, p.z); o.updateMatrix(); this.crowdBody.setMatrixAt(i, o.matrix);
@@ -285,68 +290,80 @@ export class World {
     });
   }
 
-  get playerModel() { return this.runners[PLAYER]; }
-
   resize() {
     const w = window.innerWidth; const h = window.innerHeight;
     // 畫面解析度上限壓在 1.5 倍,把效能留給骨架辨識
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.portrait = h > w;
-    this.camera.updateProjectionMatrix();
+    this.width = w;
+    this.height = h;
   }
 
   /** 直接切到新機位,不要滑過去 */
   cut() { this.snap = true; }
 
   /**
-   * @param {{racers:Array, live:object|null, moodOf:(r)=>string}} s
+   * @param {{racers:Array, live:Array, moodOf:(r)=>string, focus:Array}} s
+   *   live:每個跑道對應的真人手臂(沒有就 null);focus:鏡頭要跟的選手,兩位就分割畫面
    */
-  update(dt, { racers, live, moodOf }) {
+  update(dt, { racers, live, moodOf, focus }) {
     this.time += dt;
     racers.forEach((r, i) => {
       const m = this.runners[i];
       m.root.position.z = -r.pos;
-      m.update(dt, this.time, r.speed, r.isPlayer ? live : null, moodOf(r));
+      m.update(dt, this.time, r.speed, live[i], moodOf(r));
       if (r.pos >= this.distance) this.tape.visible = false;
     });
+    if (focus.length !== this.views) { this.views = focus.length; this.snap = true; }
 
-    const p = racers[PLAYER];
+    const w = this.width / focus.length;
+    focus.forEach((p, i) => this.#aim(this.rigs[i], p, dt, w / this.height));
+    if (focus.length === 1) this.rigs[1].camera.position.copy(this.rigs[0].camera.position);
+    this.snap = false;
+    this.#moveCrowd(false);
+
+    this.renderer.setScissorTest(focus.length > 1);
+    focus.forEach((_, i) => {
+      const { camera } = this.rigs[i];
+      this.renderer.setViewport(i * w, 0, w, this.height);
+      this.renderer.setScissor(i * w, 0, w, this.height);
+      this.hills.position.set(camera.position.x, 0, camera.position.z);
+      this.renderer.render(this.scene, camera);
+    });
+  }
+
+  #aim(rig, p, dt, aspect) {
+    const { eye, look, wantEye, wantLook, camera } = rig;
+    const portrait = aspect < 1;
     const z = -p.pos;
-    const { portrait } = this;
-    const want = { eye: this.want?.eye ?? new T.Vector3(), look: this.want?.look ?? new T.Vector3(), fov: 50, tau: 0.6 };
-    this.want = want;
+    const x = laneX(p.lane);
+    let fov = 50;
+    let tau = 0.6;
     if (this.mode === 'home') {
       const sway = Math.sin(this.time * 0.25) * 0.5;
       // 橫式時把跑者擺在右半邊,左邊留給選單
-      if (portrait) { want.eye.set(1.4 + sway, 1.9, -10); want.look.set(0.1, -0.7, 0); want.fov = 56; }
-      else { want.eye.set(4.4 + sway, 1.7, -7); want.look.set(2.5, 1.0, 0); want.fov = 50; }
+      if (portrait) { wantEye.set(1.4 + sway, 1.9, -10); wantLook.set(0.1, -0.7, 0); fov = 56; } else { wantEye.set(4.4 + sway, 1.7, -7); wantLook.set(2.5, 1.0, 0); }
     } else if (this.mode === 'finish') {
-      want.eye.set((portrait ? 0.6 : 2.2) + Math.sin(this.time * 0.3) * 0.7, 1.9, z - 5.4);
-      want.look.set(portrait ? 0 : 1.7, portrait ? 0.2 : 1.1, z);
-      want.fov = 50; want.tau = 0.8;
+      wantEye.set(x + (portrait ? 0.6 : 2.2) + Math.sin(this.time * 0.3) * 0.7, 1.9, z - 5.4);
+      wantLook.set(x + (portrait ? 0 : 1.7), portrait ? 0.2 : 1.1, z);
+      tau = 0.8;
     } else {
       const v = Math.min(1, p.speed / 10);
-      want.eye.set(0, 2.75 - v * 0.35, z + 5.4 - v * 0.6);
-      want.look.set(0, 1.25, z - 6);
-      want.fov = (portrait ? 64 : 52) + v * 16;
-      want.tau = this.mode === 'race' ? 0.09 : 0.55;
+      wantEye.set(x, 2.75 - v * 0.35, z + 5.4 - v * 0.6);
+      wantLook.set(x, 1.25, z - 6);
+      fov = (portrait ? 64 : 52) + v * 16;
+      tau = this.mode === 'race' ? 0.09 : 0.55;
     }
-    const k = this.snap ? 1 : 1 - Math.exp(-dt / want.tau);
+    const k = this.snap ? 1 : 1 - Math.exp(-dt / tau);
     if (this.mode === 'race' && !this.snap) {
       // z 軸緊跟跑者,其餘軸平滑,避免高速時鏡頭落後
-      this.eye.z += -(p.speed * dt); this.look.z += -(p.speed * dt);
+      eye.z -= p.speed * dt; look.z -= p.speed * dt;
     }
-    this.eye.lerp(want.eye, k); this.look.lerp(want.look, k);
-    this.camera.fov += (want.fov - this.camera.fov) * (this.snap ? 1 : 1 - Math.exp(-dt / 0.5));
-    this.snap = false;
-    this.camera.position.copy(this.eye);
-    this.camera.lookAt(this.look);
-    this.camera.updateProjectionMatrix();
-    this.hills.position.z = this.eye.z;
-    this.hills.rotation.y = 0;
-    this.#moveCrowd(false);
-    this.renderer.render(this.scene, this.camera);
+    eye.lerp(wantEye, k); look.lerp(wantLook, k);
+    camera.fov += (fov - camera.fov) * (this.snap ? 1 : 1 - Math.exp(-dt / 0.5));
+    camera.aspect = aspect;
+    camera.position.copy(eye);
+    camera.lookAt(look);
+    camera.updateProjectionMatrix();
   }
 }

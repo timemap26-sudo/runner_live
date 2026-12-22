@@ -86,9 +86,27 @@ body.with-cam[data-screen=race] .cam { display: block; left: var(--pad); bottom:
 .bar i.on { background: var(--sun); } .bar i.on.hot { background: var(--red); }
 .taps { display: none; position: absolute; inset: 0; }
 body:not(.with-cam) .taps { display: flex; }
+.panes { position: absolute; inset: 0; display: flex; }
+.pane { position: relative; flex: 1; min-width: 0; }
 .taps button { flex: 1; display: flex; align-items: flex-end; justify-content: center; padding-bottom: calc(var(--bottom) + 8px); font: 900 30px/1 var(--head); color: #fff; text-shadow: 0 2px 6px #16243d; touch-action: none; }
 .taps button.hit { background: linear-gradient(transparent 55%, #ffffff59); }
 body:not(.with-cam) .gauge { bottom: calc(var(--bottom) + 64px); pointer-events: none; }
+
+/* 雙人:左右分割,1P 靠左、2P 靠右,中間放小鏡頭 */
+.duo .pane + .pane { box-shadow: -4px 0 0 #fff; }
+.duo .strip { width: 34vw; top: calc(var(--top) + 14px); }
+.duo .clock { right: 50%; transform: translateX(50%); top: calc(var(--top) + 84px); font-size: clamp(38px, 4.6vw, 58px); }
+.duo .rank { border-top-color: var(--shirt); padding: 4px 24px 8px; }
+.duo .rank::after { content: attr(data-who); position: absolute; left: 50%; top: 100%; transform: translate(-50%, -4px); background: var(--shirt); color: #fff; font: italic 800 30px/1 var(--num); padding: 4px 14px 5px; border-radius: 4px; }
+.duo .rank b { font-size: clamp(56px, 7.4vw, 92px); }
+.duo .pane + .pane .rank { left: auto; right: var(--pad); top: calc(var(--top) + 54px); }
+.duo .gauge { width: min(320px, 32vw); }
+.duo .speed b { font-size: clamp(72px, 10vw, 128px); }
+.duo .gauge p { font-size: clamp(20px, 2.5vw, 30px); }
+.duo .pane:first-child .gauge { right: auto; left: var(--pad); text-align: left; }
+.duo .pane:first-child .speed { justify-content: flex-start; }
+.duo .taps button { font-size: 22px; }
+body.duo.with-cam[data-screen=race] .cam { left: 50%; transform: translateX(-50%); width: clamp(130px, 20vw, 240px); }
 
 .call { position: fixed; inset: 0; display: grid; place-content: center; pointer-events: none; z-index: 4; font: 900 clamp(90px, 19vw, 250px)/1 var(--head); color: #fff; -webkit-text-stroke: .1em var(--ink); paint-order: stroke fill; }
 .call:empty { display: none; }
@@ -111,6 +129,7 @@ body:not(.with-cam) .gauge { bottom: calc(var(--bottom) + 64px); pointer-events:
 .board li i { width: 14px; height: 14px; border-radius: 50%; }
 .board li.me { background: #fff0c4; font-weight: 600; }
 .stats { display: flex; gap: 32px; padding: 10px; border-top: 1px solid #16243d1f; }
+.stats div { min-width: 0; }
 .stats dt { font-size: 15px; color: var(--ink-soft); }
 .stats dd { font: italic 800 28px/1.2 var(--num); }
 .again { position: relative; margin-top: 10px; padding-bottom: 6px; }
@@ -135,6 +154,10 @@ dialog div { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .title { align-self: flex-start; }
   .title h1 { font-size: clamp(46px, 13vw, 110px); }
   .strip { top: calc(var(--top) + 172px); width: calc(100vw - 80px); }
+  .duo .strip { top: calc(var(--top) + 172px); width: calc(100vw - 80px); }
+  .duo .clock { top: calc(var(--top) + 8px); right: 50%; }
+  body.duo.with-cam[data-screen=race] .cam { bottom: calc(var(--bottom) + 210px); width: 24vw; }
+  .duo .gauge { width: 42vw; }
   .result { align-items: flex-end; justify-content: center; }
   .card { margin: 0; }
   body.with-cam[data-screen=setup] .cam { top: 9vh; height: auto; width: min(92vw, 74vh); }

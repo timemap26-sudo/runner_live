@@ -1,15 +1,24 @@
 // 比賽規則:五個跑道、對手配速、名次與成績。純計算、不碰 DOM。
 
 export const LANES = 5;
-export const PLAYER = 2; // 玩家在中間跑道
 
-export const ROSTER = [
-  { name: '阿豪', bib: '07', shirt: 0x2f6fde, hair: 0x1c1a1a, skin: 0xe9b48c },
-  { name: '小魚', bib: '23', shirt: 0xf2b41b, hair: 0x4a2c1a, skin: 0xf4cba6 },
-  { name: '你', bib: '01', shirt: 0xe0322b, hair: 0x201713, skin: 0xf0bf96 },
-  { name: '石頭', bib: '15', shirt: 0x1f9d6b, hair: 0x2a211d, skin: 0xc98d63 },
-  { name: '妮妮', bib: '38', shirt: 0x9a4fd0, hair: 0x5b3420, skin: 0xf6d0ae },
-];
+const RIVAL = {
+  blue: { name: '阿豪', bib: '07', shirt: 0x2f6fde, hair: 0x1c1a1a, skin: 0xe9b48c },
+  yellow: { name: '小魚', bib: '23', shirt: 0xf2b41b, hair: 0x4a2c1a, skin: 0xf4cba6 },
+  green: { name: '石頭', bib: '15', shirt: 0x1f9d6b, hair: 0x2a211d, skin: 0xc98d63 },
+  purple: { name: '妮妮', bib: '38', shirt: 0x9a4fd0, hair: 0x5b3420, skin: 0xf6d0ae },
+};
+const ME = { bib: '01', shirt: 0xe0322b, hair: 0x201713, skin: 0xf0bf96, isPlayer: true };
+
+/** 五個跑道的選手。單人時玩家在中間,雙人時在第 2、4 道 */
+export function lineup(players = 1) {
+  const list = players === 2
+    ? [RIVAL.yellow, { ...ME, name: '1P' }, RIVAL.purple, { ...ME, name: '2P', bib: '02', shirt: 0x2f6fde, hair: 0x4a2c1a }, RIVAL.green]
+    : [RIVAL.blue, RIVAL.yellow, { ...ME, name: '你' }, RIVAL.green, RIVAL.purple];
+  return list.map((who, lane) => ({ isPlayer: false, ...who, lane }));
+}
+
+const WAIT_FOR_OTHER = 15; // 雙人時,第一人衝線後最多再等幾秒
 
 // 各難度對手的平均速度(公尺/秒),會打散到不同跑道
 export const LEVELS = {
@@ -30,39 +39,42 @@ function shuffle(list, rand) {
 }
 
 export class Race {
-  constructor({ distance = 100, level = 'normal', rand = Math.random } = {}) {
+  constructor({ distance = 100, level = 'normal', players = 1, rand = Math.random } = {}) {
     this.distance = distance;
     this.time = 0;
-    this.topSpeed = 0;
     const paces = shuffle(LEVELS[level], rand);
-    this.runners = ROSTER.map((who, i) => ({
+    this.runners = lineup(players).map((who) => ({
       ...who,
-      lane: i,
-      isPlayer: i === PLAYER,
+      topSpeed: 0,
       pos: 0,
       speed: 0,
       finish: null,
-      pace: i === PLAYER ? 0 : paces.pop() * (0.97 + rand() * 0.06),
+      pace: who.isPlayer ? 0 : paces.pop() * (0.97 + rand() * 0.06),
       wobble: rand() * 6.28,
       react: 0.1 + rand() * 0.25,
     }));
+    this.players = this.runners.filter((r) => r.isPlayer);
   }
 
-  get player() { return this.runners[PLAYER]; }
-  get done() { return this.player.finish !== null; }
+  /** 玩家都衝線了,或雙人時落後的一方等太久 */
+  get done() {
+    const times = this.players.map((p) => p.finish).filter((t) => t !== null);
+    return times.length === this.players.length || (times.length > 0 && this.time - Math.min(...times) > WAIT_FOR_OTHER);
+  }
 
-  /** @param {number} target 玩家的目標速度(公尺/秒) */
-  update(dt, target) {
+  /** @param {number[]} targets 每位玩家的目標速度(公尺/秒) */
+  update(dt, targets) {
     const before = this.time;
+    const front = Math.max(...this.players.map((p) => p.pos));
     this.time += dt;
     for (const r of this.runners) {
       let goal;
       if (r.finish !== null) goal = 0;
-      else if (r.isPlayer) goal = target;
+      else if (r.isPlayer) goal = targets[this.players.indexOf(r)] ?? 0;
       else if (this.time < r.react) goal = 0;
       else {
         // 微幅的橡皮筋:落後的對手加把勁、領先的稍微放鬆,最多 ±8%
-        const gap = Math.max(-1, Math.min(1, (this.player.pos - r.pos) / 15));
+        const gap = Math.max(-1, Math.min(1, (front - r.pos) / 15));
         goal = r.pace * (1 + 0.08 * gap + 0.05 * Math.sin(this.time * 0.9 + r.wobble));
       }
       const tau = r.finish !== null ? 0.9 : goal > r.speed ? 0.4 : 0.55;
@@ -74,7 +86,7 @@ export class Race {
         // 在這一格之內內插出真正的衝線時間,避免同一格衝線時名次算錯
         r.finish = before + dt * ((this.distance - from) / (r.pos - from));
       }
-      if (r.isPlayer && r.finish === null) this.topSpeed = Math.max(this.topSpeed, r.speed);
+      if (r.finish === null) r.topSpeed = Math.max(r.topSpeed, r.speed);
     }
   }
 
@@ -88,7 +100,7 @@ export class Race {
     });
   }
 
-  get rank() { return this.standings().findIndex((r) => r.isPlayer) + 1; }
+  rankOf(runner) { return this.standings().indexOf(runner) + 1; }
 }
 
 export const formatTime = (s) => {
