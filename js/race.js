@@ -18,7 +18,10 @@ export function lineup(players = 1) {
   return list.map((who, lane) => ({ isPlayer: false, ...who, lane }));
 }
 
-const WAIT_FOR_OTHER = 15; // 雙人時,第一人衝線後最多再等幾秒
+/** 距離越長越難一直衝,對手也跟著放慢(400 公尺以內不變) */
+export const stamina = (distance) => (distance >= 1500 ? 0.78 : distance >= 800 ? 0.88 : 1);
+/** 雙人時,第一人衝線後最多再等幾秒 */
+const waitFor = (distance) => Math.max(15, distance / 40);
 
 // 各難度對手的平均速度(公尺/秒),會打散到不同跑道
 export const LEVELS = {
@@ -49,7 +52,7 @@ export class Race {
       pos: 0,
       speed: 0,
       finish: null,
-      pace: who.isPlayer ? 0 : paces.pop() * (0.97 + rand() * 0.06),
+      pace: who.isPlayer ? 0 : paces.pop() * stamina(distance) * (0.97 + rand() * 0.06),
       wobble: rand() * 6.28,
       react: 0.1 + rand() * 0.25,
     }));
@@ -59,7 +62,7 @@ export class Race {
   /** 玩家都衝線了,或雙人時落後的一方等太久 */
   get done() {
     const times = this.players.map((p) => p.finish).filter((t) => t !== null);
-    return times.length === this.players.length || (times.length > 0 && this.time - Math.min(...times) > WAIT_FOR_OTHER);
+    return times.length === this.players.length || (times.length > 0 && this.time - Math.min(...times) > waitFor(this.distance));
   }
 
   /** @param {number[]} targets 每位玩家的目標速度(公尺/秒) */
@@ -110,3 +113,6 @@ export const formatTime = (s) => {
   const sec = `${String(Math.floor(rest / 100)).padStart(m ? 2 : 1, '0')}.${String(rest % 100).padStart(2, '0')}`;
   return m ? `${m}:${sec}` : sec;
 };
+
+/** 比賽中的大時鐘:一分鐘內顯示到 0.1 秒,之後顯示 分:秒 */
+export const formatClock = (s) => (s < 60 ? (Math.floor(s * 10) / 10).toFixed(1) : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);

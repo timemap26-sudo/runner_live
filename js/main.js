@@ -1,5 +1,5 @@
 import { SwingTracker, TapTracker, assignPoses, speedFromPower, MAX_SPEED } from './swing.js';
-import { Race, formatTime } from './race.js';
+import { Race, formatTime, formatClock } from './race.js';
 import { PoseCamera, preload } from './pose.js';
 import { World } from './world.js';
 import * as sound from './audio.js';
@@ -342,7 +342,8 @@ function coach(pane, me, tracker, dt) {
   else if (useCam && !tracker.shoulders) msg = duo() ? `看不到 ${me.name}` : '看不到你，站回鏡頭中間';
   else if (useCam && pane.noHands > 1) msg = '往後退一點，讓手入鏡';
   else if (race.time > 1.5 && v < 1) msg = useCam ? '擺動手臂，跑起來！' : '左右輪流點！';
-  else if (race.distance - me.pos < 20 && rank > 1) msg = '最後衝刺！';
+  else if (race.distance >= 400 && me.pos > race.distance / 2 && me.pos < race.distance / 2 + 15) msg = '跑一半了！';
+  else if (race.distance - me.pos < Math.max(20, race.distance / 20) && rank > 1) msg = '最後衝刺！';
   else if (v > 8.5) msg = '超快！';
   if (msg !== pane.coach.textContent) { setText(pane.coach, msg); pane.hold = 0.8; }
 }
@@ -357,7 +358,7 @@ function updateHud(dt) {
     if (phase === 'running') coach(pane, me, trackers[i], dt); else setText(pane.coach, '');
   });
   const solo = duo() ? null : race.players[0].finish;
-  setText($('clock'), solo !== null ? solo.toFixed(2) : race.time.toFixed(1));
+  setText($('clock'), solo !== null ? formatTime(solo) : formatClock(race.time));
   const left = Math.max(0, Math.ceil(race.distance - Math.max(...race.players.map((p) => p.pos))));
   setText($('remain'), left ? `還有 ${left} 公尺` : '到終點了！');
   race.runners.forEach((r, i) => { dots[i].style.left = `${Math.min(1, r.pos / race.distance) * 100}%`; });
