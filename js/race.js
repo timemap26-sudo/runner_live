@@ -19,9 +19,9 @@ export function lineup(players = 1) {
 }
 
 /** 距離越長越難一直衝,對手也跟著放慢(400 公尺以內不變) */
-export const stamina = (distance) => (distance >= 1500 ? 0.78 : distance >= 800 ? 0.88 : 1);
+export const stamina = (distance) => (distance >= 2000 ? 0.7 : distance >= 1500 ? 0.78 : distance >= 800 ? 0.88 : 1);
 /** 雙人時,第一人衝線後最多再等幾秒 */
-const waitFor = (distance) => Math.max(15, distance / 40);
+const waitFor = (distance) => Math.min(60, Math.max(15, distance / 40));
 
 // 各難度對手的平均速度(公尺/秒),會打散到不同跑道
 export const LEVELS = {
@@ -116,3 +116,22 @@ export const formatTime = (s) => {
 
 /** 比賽中的大時鐘:一分鐘內顯示到 0.1 秒,之後顯示 分:秒 */
 export const formatClock = (s) => (s < 60 ? (Math.floor(s * 10) / 10).toFixed(1) : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
+
+// 真的 42 公里要擺臂好幾個小時,所以馬拉松的路程縮成十分之一
+const ROAD_SCALE = 10;
+const MARATHONS = { 5: ['5K', 5], 10: ['10K', 10], 21: ['半馬', 21.0975], 42: ['全馬', 42.195] };
+
+/** 依場地和距離,算出遊戲裡要跑幾公尺、怎麼稱呼、紀錄存在哪裡 */
+export function course(venue, distance, km) {
+  if (venue !== 'marathon') return { venue: 'track', distance, label: `${distance} 公尺`, key: String(distance), left: (m) => `還有 ${Math.ceil(m)} 公尺` };
+  const [label, real] = MARATHONS[km];
+  return {
+    venue,
+    distance: (real * 1000) / ROAD_SCALE,
+    label: `馬拉松 ${label}`,
+    key: `marathon-${km}`,
+    left: (m) => (m * ROAD_SCALE >= 1000 ? `還有 ${((m * ROAD_SCALE) / 1000).toFixed(1)} 公里` : `還有 ${Math.ceil(m) * ROAD_SCALE} 公尺`),
+  };
+}
+/** 遊戲裡每幾公尺是馬拉松的 1 公里 */
+export const METERS_PER_KM = 1000 / ROAD_SCALE;

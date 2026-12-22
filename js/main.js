@@ -1,5 +1,5 @@
 import { SwingTracker, TapTracker, assignPoses, speedFromPower, MAX_SPEED } from './swing.js';
-import { Race, formatTime, formatClock } from './race.js';
+import { Race, course, formatTime, formatClock, METERS_PER_KM } from './race.js';
 import { PoseCamera, preload } from './pose.js';
 import { World } from './world.js';
 import * as sound from './audio.js';
@@ -14,13 +14,13 @@ const HOLD_SECONDS = 0.9; // 舉手要停多久
 const BARS = 14;
 
 // ---------- 設定 ----------
-const settings = { players: 1, distance: 100, level: 'easy', sense: 1 };
+const settings = { players: 1, venue: 'track', distance: 100, km: 5, level: 'easy', sense: 1 };
 for (const key of Object.keys(settings)) {
   const inputs = [...document.querySelectorAll(`input[name=${key}]`)];
   const saved = store.get(key, String(settings[key]));
   const pick = inputs.find((i) => i.value === saved) ?? inputs.find((i) => i.value === String(settings[key]));
   pick.checked = true;
-  const read = (v) => { settings[key] = key === 'level' ? v : Number(v); };
+  const read = (v) => { settings[key] = key === 'level' || key === 'venue' ? v : Number(v); };
   read(pick.value);
   inputs.forEach((i) => i.addEventListener('change', () => {
     read(i.value); store.set(key, i.value);
@@ -57,11 +57,16 @@ const duo = () => race.players.length === 2;
 const makeTrackers = (Kind) => { trackers = race.players.map(() => new Kind()); lastX = [null, null]; };
 
 let lineupChanged = true;
+let route = null; // 這場比賽的路線,見 race.js 的 course()
 function newRace() {
-  const { distance, level, players } = settings;
+  const { level, players } = settings;
+  route = course(settings.venue, settings.distance, settings.km);
+  const { distance } = route;
   if (race?.players.length !== players) lineupChanged = true;
   race = new Race({ distance, level, players });
+  if (world.venue !== route.venue) world.setVenue(route.venue);
   world.setDistance(distance);
+  document.body.classList.toggle('marathon', route.venue === 'marathon');
   if (lineupChanged) { world.setRunners(race.runners); buildPanes(); lineupChanged = false; }
   document.body.classList.toggle('duo', players === 2);
 }
@@ -187,13 +192,13 @@ function finish() {
   const rank = race.rankOf(me);
   sound.fanfare(rank);
   if (rank === 1) sound.cheer();
-  const key = `best-${race.distance}${useCam ? '' : '-tap'}`;
+  const key = `best-${route.key}${useCam ? '' : '-tap'}`;
   const best = Number(store.get(key, '0'));
   const isNew = !best || me.finish < best;
   if (isNew) store.set(key, String(me.finish));
   setText($('resPre'), '第'); setText($('resPost'), '名');
   setText($('resRank'), String(rank));
-  setText($('resLine'), `${race.distance} 公尺`);
+  setText($('resLine'), route.label);
   $('resPb').classList.toggle('new', isNew);
   setText($('resPb'), !best ? '第一筆紀錄，下次就來破它' : isNew ? `破紀錄！快了 ${formatTime(best - me.finish)} 秒` : `個人最佳 ${formatTime(best)}`);
 }
@@ -330,6 +335,7 @@ function buildRail() {
   $('rail').replaceChildren(...dots);
 }
 
+const KM5 = METERS_PER_KM * 5;
 function coach(pane, me, tracker, dt) {
   // 快速擺動時手偶爾會漏抓一兩格,持續一秒看不到才提醒
   pane.noHands = tracker.hands[0] || tracker.hands[1] ? 0 : pane.noHands + dt;
@@ -343,7 +349,8 @@ function coach(pane, me, tracker, dt) {
   else if (useCam && pane.noHands > 1) msg = '往後退一點，讓手入鏡';
   else if (race.time > 1.5 && v < 1) msg = useCam ? '擺動手臂，跑起來！' : '左右輪流點！';
   else if (race.distance >= 400 && me.pos > race.distance / 2 && me.pos < race.distance / 2 + 15) msg = '跑一半了！';
-  else if (race.distance - me.pos < Math.max(20, race.distance / 20) && rank > 1) msg = '最後衝刺！';
+  else if (route.venue === 'marathon' && me.pos > KM5 && me.pos % KM5 < 12) msg = `${Math.floor(me.pos / KM5) * 5}K 到了！`;
+  else if (race.distance - me.pos < Math.min(60, Math.max(20, race.distance / 20)) && rank > 1) msg = '最後衝刺！';
   else if (v > 8.5) msg = '超快！';
   if (msg !== pane.coach.textContent) { setText(pane.coach, msg); pane.hold = 0.8; }
 }
@@ -359,8 +366,8 @@ function updateHud(dt) {
   });
   const solo = duo() ? null : race.players[0].finish;
   setText($('clock'), solo !== null ? formatTime(solo) : formatClock(race.time));
-  const left = Math.max(0, Math.ceil(race.distance - Math.max(...race.players.map((p) => p.pos))));
-  setText($('remain'), left ? `還有 ${left} 公尺` : '到終點了！');
+  const left = Math.max(0, (race.distance - Math.max(...race.players.map((p) => p.pos))));
+  setText($('remain'), left > 0 ? route.left(left) : '到終點了！');
   race.runners.forEach((r, i) => { dots[i].style.left = `${Math.min(1, r.pos / race.distance) * 100}%`; });
 }
 
