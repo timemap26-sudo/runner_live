@@ -56,23 +56,23 @@ function workerEngine({ fileset, model }, delegate) {
       if (data.type !== 'ready') return;
       clearTimeout(timer);
       let pending = null;
-      const settle = (err, landmarks) => {
+      const settle = (err, poses) => {
         const p = pending;
         pending = null;
         if (!p) return;
         clearTimeout(p.timer);
-        if (err) p.reject(new Error(err)); else p.resolve(landmarks);
+        if (err) p.reject(new Error(err)); else p.resolve(poses);
       };
       worker.onerror = (e) => settle(e.message || 'worker error');
-      worker.onmessage = ({ data: d }) => settle(d.type === 'error' ? d.message : null, d.landmarks ?? null);
+      worker.onmessage = ({ data: d }) => settle(d.type === 'error' ? d.message : null, d.poses);
       resolve({
         kind: `worker/${delegate}`,
-        detect: async (video, t) => {
+        detect: async (video, t, people) => {
           const bitmap = await createImageBitmap(video);
           return new Promise((ok, no) => {
             // 第一次辨識要編譯 shader,可能要好幾秒
             pending = { resolve: ok, reject: no, timer: setTimeout(() => settle('detect timeout'), 20000) };
-            worker.postMessage({ type: 'frame', bitmap, t }, [bitmap]);
+            worker.postMessage({ type: 'frame', bitmap, t, people }, [bitmap]);
           });
         },
         dispose: () => worker.terminate(),
@@ -89,9 +89,13 @@ async function mainEngine({ fileset, model }, delegate) {
     runningMode: 'VIDEO',
     numPoses: 1,
   });
+  let current = 1;
   return {
     kind: `main/${delegate}`,
-    detect: async (video, t) => landmarker.detectForVideo(video, t).landmarks[0] ?? null,
+    detect: async (video, t, people) => {
+      if (people !== current) { await landmarker.setOptions({ numPoses: people }); current = people; }
+      return landmarker.detectForVideo(video, t).landmarks;
+    },
     dispose: () => landmarker.close(),
   };
 }
@@ -134,6 +138,8 @@ export class PoseCamera {
     this.video = video;
     this.stream = null;
     this.running = false;
+    this.people = 1;
+    this.generation = 0;
     this.onPose = () => {};
     this.onEnded = () => {};
     this.onFailed = () => {};
@@ -156,15 +162,17 @@ export class PoseCamera {
   async start(onProgress) {
     progressListeners.add(onProgress);
     try { this.engine = await getEngine(); } finally { progressListeners.delete(onProgress); }
-    if (!this.running) { this.running = true; this.#loop(); }
+    if (!this.running) { this.running = true; this.#loop(++this.generation); }
   }
 
-  async #loop() {
+  async #loop(mine) {
     const v = this.video;
     let lastFrame = -1;
     let lastT = 0;
     let failures = 0;
-    while (this.running) {
+    // 關掉再開時舊迴圈可能還在等結果,用編號讓它自己結束
+    const alive = () => this.running && mine === this.generation;
+    while (alive()) {
       await new Promise((r) => requestAnimationFrame(r));
       if (v.readyState < 2 || v.currentTime === lastFrame || document.hidden) continue;
       lastFrame = v.currentTime;
@@ -172,11 +180,12 @@ export class PoseCamera {
       if (lastT) this.fps += (1000 / (t - lastT) - this.fps) * 0.1;
       lastT = t;
       try {
-        const lm = await this.engine.detect(v, t);
+        const poses = await this.engine.detect(v, t, this.people);
         failures = 0;
         this.seen = true;
-        if (this.running) this.onPose(lm, t, v.videoWidth / v.videoHeight);
+        if (alive()) this.onPose(poses, t, v.videoWidth / v.videoHeight);
       } catch (err) {
+        if (!alive()) return;
         console.warn('pose:', err.message);
         if (++failures < 3 && !/timeout/.test(err.message)) continue;
         failures = 0;

@@ -30,6 +30,10 @@
     <p>手臂擺越快，就跑越快</p>
   </div>
   <div class="options">
+    <fieldset data-opt="players"><legend>人數</legend>
+      <label><input type="radio" name="players" value="1"><span>一個人</span></label>
+      <label><input type="radio" name="players" value="2"><span>雙人對決</span></label>
+    </fieldset>
     <fieldset data-opt="distance"><legend>距離</legend>
       <label><input type="radio" name="distance" value="100"><span><b>100</b> 公尺</span></label>
       <label><input type="radio" name="distance" value="200"><span><b>200</b> 公尺</span></label>
@@ -53,32 +57,37 @@
 
 <section class="screen setup" aria-label="鏡頭準備">
   <div class="prompt" id="prompt"><div class="fill" id="holdFill"></div><p id="promptText" role="status"></p></div>
-  <ul class="checks" id="checks"><li>肩膀</li><li>左手</li><li>右手</li></ul>
+  <ul class="checks" id="checks"></ul>
   <button class="link on-dark" id="btnBack">回到開始畫面</button>
 </section>
 
 <section class="screen race" aria-label="比賽中">
-  <div class="bib rank"><i></i><i></i><i></i><i></i><small>第</small><b id="rank">1</b><small>名</small></div>
+  <div class="panes" id="panes"></div>
   <div class="strip" aria-hidden="true"><div class="rail" id="rail"></div><span id="remain"></span></div>
   <div class="clock" id="clock">0.00</div>
-  <div class="gauge">
-    <p id="coach" role="status"></p>
-    <div class="speed"><b id="speed">0</b><span>公里/時</span></div>
-    <div class="bar" id="bar"></div>
-  </div>
-  <div class="taps" id="taps"><button id="tapL">左手</button><button id="tapR">右手</button></div>
 </section>
+<template id="paneTpl">
+  <div class="pane">
+    <div class="taps"><button data-side="left">左手</button><button data-side="right">右手</button></div>
+    <div class="bib rank"><i></i><i></i><i></i><i></i><small>第</small><b class="v-rank">1</b><small>名</small></div>
+    <div class="gauge">
+      <p class="v-coach" role="status"></p>
+      <div class="speed"><b class="v-speed">0</b><span>公里/時</span></div>
+      <div class="bar"></div>
+    </div>
+  </div>
+</template>
 
 <div class="call" id="call" role="status"></div>
 
 <section class="screen result" aria-label="成績">
   <div class="card">
-    <div class="head"><div class="bib place"><i></i><i></i><i></i><i></i><small>第</small><b id="resRank">1</b><small>名</small></div>
+    <div class="head"><div class="bib place"><i></i><i></i><i></i><i></i><small id="resPre">第</small><b id="resRank">1</b><small id="resPost">名</small></div>
       <div><p id="resLine"></p><div class="time" id="resTime">0.00</div><p class="pb" id="resPb"></p></div></div>
     <ol class="board" id="board"></ol>
-    <dl class="stats"><div><dt>最高時速</dt><dd id="resTop"></dd></div><div><dt>擺臂</dt><dd id="resSwings"></dd></div></dl>
+    <dl class="stats" id="resStats"></dl>
     <div class="again"><div class="fill" id="againFill"></div><button class="go" id="btnAgain">再跑一次</button></div>
-    <p class="fine" id="againHint">舉起雙手停 1 秒，也可以再跑一次</p>
+    <p class="fine" id="againHint"></p>
     <button class="link" id="btnHome">換距離或對手</button>
   </div>
 </section>

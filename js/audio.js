@@ -1,7 +1,9 @@
-// 全部用 Web Audio 即時合成,不需要音檔。只用乾淨的音符,不用白噪音(iPad 喇叭放出來會像雜訊)。
+// 提示音用 Web Audio 即時合成,獲勝的歡呼鼓掌是真實錄音。合成音只用乾淨的音符,不用白噪音(iPad 喇叭放出來會像雜訊)。
 
 let ctx = null;
 let master = null;
+let cheerBuffer = null;
+let cheering = null;
 let muted = localStorage.getItem('muted') === '1';
 
 /** 必須在點擊事件裡呼叫,iPad 才會允許出聲 */
@@ -13,6 +15,11 @@ export function unlock() {
     master = ctx.createGain();
     master.gain.value = muted ? 0 : 0.8;
     master.connect(ctx.destination);
+    fetch(new URL('../assets/cheer.mp3', import.meta.url))
+      .then((res) => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.arrayBuffer(); })
+      .then((data) => ctx.decodeAudioData(data))
+      .then((buf) => { cheerBuffer = buf; })
+      .catch((err) => console.warn('cheer:', err.message)); // 沒有歡呼聲也能玩
   }
   if (ctx.state !== 'running') ctx.resume();
 }
@@ -43,4 +50,24 @@ export function fanfare(rank) {
   if (!ctx) return;
   const notes = rank === 1 ? [523, 659, 784, 1047, 784, 1047] : rank <= 3 ? [523, 659, 784] : [440, 523];
   notes.forEach((f, i) => tone(f, i * 0.13, i === notes.length - 1 ? 0.7 : 0.2, { gain: 0.25 }));
+}
+
+/** 獲勝時的歡呼鼓掌 */
+export function cheer() {
+  if (!cheerBuffer) return;
+  stopCheer();
+  const src = ctx.createBufferSource();
+  const g = ctx.createGain();
+  src.buffer = cheerBuffer;
+  src.connect(g).connect(master);
+  src.start();
+  cheering = { src, g };
+}
+
+/** 馬上要重跑或離開時,讓歡呼聲快速淡出 */
+export function stopCheer() {
+  if (!cheering) return;
+  cheering.g.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
+  cheering.src.stop(ctx.currentTime + 0.5);
+  cheering = null;
 }

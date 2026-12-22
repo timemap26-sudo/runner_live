@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SwingTracker, TapTracker, speedFromPower, MAX_SPEED } from '../js/swing.js';
-import { Race, PLAYER, formatTime } from '../js/race.js';
+import { SwingTracker, TapTracker, assignPoses, speedFromPower, MAX_SPEED } from '../js/swing.js';
+import { Race, formatTime } from '../js/race.js';
 
 let seed = 1;
 const noise = (a) => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647 - 0.5) * 2 * a; };
@@ -93,19 +93,68 @@ test('點螢幕模式:要左右交替', () => {
 test('比賽:等速 5 m/s 跑 100 公尺約 20 秒,名次會依速度改變', () => {
   const play = (v, level) => {
     const race = new Race({ distance: 100, level, rand: () => 0.5 });
-    while (!race.done) race.update(1 / 60, v);
+    while (!race.done) race.update(1 / 60, [v]);
     return race;
   };
+  const rank = (x) => x.rankOf(x.players[0]);
   const r = play(5, 'easy');
-  assert.ok(Math.abs(r.player.finish - 20.4) < 0.3, String(r.player.finish));
-  assert.equal(r.rank, 1);
-  assert.equal(play(3, 'hard').rank, 5);
-  assert.equal(play(10, 'hard').rank, 1);
-  assert.equal(r.runners[PLAYER].isPlayer, true);
+  assert.ok(Math.abs(r.players[0].finish - 20.4) < 0.3, String(r.players[0].finish));
+  assert.equal(r.rankOf(r.players[0]), 1);
+  assert.equal(rank(play(3, 'hard')), 5);
+  assert.equal(rank(play(10, 'hard')), 1);
 });
 
 test('時間格式', () => {
   assert.equal(formatTime(9.876), '9.88');
   assert.equal(formatTime(59.999), '1:00.00');
   assert.equal(formatTime(83.4), '1:23.40');
+});
+
+/** 把假人移到畫面的 x 位置(未鏡像) */
+const at = (x, opts) => person(0, { size: 0.2, ...opts }).map((p) => ({ ...p, x: p.x + x - 0.5 }));
+const centre = (lm) => lm && (lm[11].x + lm[12].x) / 2;
+
+test('雙人:鏡像後左邊是 1P、右邊是 2P,與偵測順序無關', () => {
+  for (const poses of [[at(0.75), at(0.25)], [at(0.25), at(0.75)]]) {
+    const [p1, p2] = assignPoses(poses, [null, null]);
+    assert.ok(centre(p1) > 0.7 && centre(p2) < 0.3);
+  }
+});
+
+test('雙人:只看到一人時不會認錯,同一人被認成兩個時只算一個', () => {
+  assert.deepEqual(assignPoses([at(0.25)], [null, null]).map(Boolean), [false, true]);
+  assert.deepEqual(assignPoses([at(0.75)], [null, null]).map(Boolean), [true, false]);
+  // 兩人都偏右站,1P 暫時不見:剩下的仍然是 2P
+  assert.deepEqual(assignPoses([at(0.2)], [0.55, 0.85]).map(Boolean), [false, true]);
+  assert.deepEqual(assignPoses([at(0.25), at(0.26)], [null, null]).map(Boolean), [false, true]);
+  assert.deepEqual(assignPoses([], [0.3, 0.7]), [null, null]);
+});
+
+test('雙人比賽:各跑各的,兩人都到才結束,落後太久也會結束', () => {
+  const race = new Race({ distance: 100, level: 'easy', players: 2, rand: () => 0.5 });
+  const [a, b] = race.players;
+  while (a.finish === null) race.update(1 / 60, [8, 5]);
+  assert.equal(race.done, false);
+  while (!race.done) race.update(1 / 60, [8, 5]);
+  assert.ok(b.finish > a.finish && race.rankOf(a) < race.rankOf(b));
+
+  const idle = new Race({ distance: 100, level: 'easy', players: 2 });
+  while (!idle.done) idle.update(1 / 60, [8, 0]);
+  assert.equal(idle.players[1].finish, null);
+  assert.ok(idle.time < 40);
+});
+
+test('模型偶爾把左右認反時,站著不動仍然不會跑', () => {
+  const swap = (lm) => { const o = [...lm]; for (const i of [11, 13, 15, 23]) [o[i], o[i + 1]] = [lm[i + 1], lm[i]]; return o; };
+  // 平滑過的翻轉:中間會經過兩肩重疊的影格
+  const mix = (a, b, k) => a.map((p, i) => ({ x: p.x + (b[i].x - p.x) * k, y: p.y + (b[i].y - p.y) * k, visibility: p.visibility }));
+  const tr = new SwingTracker();
+  let peak = 0;
+  for (let i = 0; i < 240; i++) {
+    const lm = person(i / 30, {});
+    const k = [0, 0.25, 0.5, 0.75, 1, 1, 1, 0.75, 0.5, 0.25][Math.min(9, i % 40)] * (i % 40 < 10 ? 1 : 0);
+    tr.update(mix(lm, swap(lm), k), i * 33.3 + 1);
+    peak = Math.max(peak, tr.power);
+  }
+  assert.equal(speedFromPower(peak), 0, `power ${peak}`);
 });
